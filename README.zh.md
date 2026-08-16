@@ -1,13 +1,11 @@
 # dsh-plugin-cyber
-
 **本项目由CodeWork赞助**
 **CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型，官方官方半价，gpt 0.08倍率**，**https://coding101.site**
 
 ![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
 
 ![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896679003-9197b0e2-e856-4f53-8b9a-14b49215c015.png)
-
-
+[English](README.md) | 简体中文
 
 面向**授权 SRC 测试 / 漏洞众测**场景的 DeepSeek Harness (dsh) 插件包。它将两类能力挂载进 dsh 配置档（profile):
 
