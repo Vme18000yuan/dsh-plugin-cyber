@@ -1,4 +1,4 @@
-# deepseek-harness-cyber
+# dsh-plugin-cyber
 **本项目由CodeWork赞助**
 CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型，官方官方半价
 
