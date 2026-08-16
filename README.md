@@ -1,0 +1,103 @@
+# deepseek-harness-cyber
+
+English | [简体中文](README.zh.md)
+
+A DeepSeek Harness (dsh) bundle for **authorized SRC / bug-bounty style security testing**. It mounts two things into a profile:
+
+1. **817 cybersecurity skills** from the upstream [Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) community library (not affiliated with Anthropic), as an isolated package-local skill provider.
+2. **An engagement pipeline** (`recon → detect → triage → report`): scope-gated recon/scanning tools, an evidence-gated findings store, an SRC-format report renderer, a phase state machine with prompt guidance, and a hash-chained operation audit log.
+
+> **Authorization is a technical control here, not a disclaimer.** Every network-touching tool refuses to run until the operator configures the engagement scope (`scope.domains` / `scope.cidrs`) in the profile patch. Empty scope = everything denied. Use this bundle only against assets you are authorized to test, within the rules of the program you are working with.
+
+## Install
+
+```sh
+cd deepseek-harness-master
+pnpm dsh plugin --profile cyber add ../deepseek-harness-cyber
+```
+
+## Configure the engagement scope (required)
+
+Edit `~/.dsh/profiles/cyber/cordis.patch.yml` — a patch targets a row by id and replaces its whole config:
+
+```yaml
+- id: deepseek-harness-cyber
+  config:
+    engagement: acme-src-2026q3
+    scope:
+      domains: ['example.com']        # exact + subdomains
+      cidrs: ['203.0.113.0/24']       # IPv4 CIDRs (IPv6: exact literals)
+      allowPrivate: false             # true only for lab/CTF networks
+    gateBash: deny                    # deny | ask (human approval dialog; headless denies) | off
+    maxScanRate: 50                   # global rate cap for scanners
+```
+
+`gateBash: ask` turns out-of-scope bash commands into an **approval request to the human operator** through the harness approval seam — in interactive profiles you get a dialog naming the offending hosts; in headless profiles (no approval provider) it fails closed to deny. The hard scope checks inside the structured `recon_*` / `vuln_scan` / `finding_record` tools are deliberately **not** configurable: the autonomous pipeline path must stay within the written authorization. To change what is authorized, edit the scope config — a deliberate, auditable act — rather than clicking through a prompt.
+
+Verify the composed tree with `pnpm dsh --profile cyber --dump-config`.
+
+## Run
+
+```sh
+pnpm dsh --profile cyber "对授权范围执行一次完整的信息收集,然后进入漏洞探测"
+```
+
+The agent sees the current phase, the authorized scope, and the operating rules in its system prompt, and drives the pipeline with the tools below. External binaries must be installed separately (`go install ...@latest`); a missing binary returns a structured `FATAL / BINARY_MISSING` error with the install hint.
+
+| Tool | Phase | Wraps | Purpose |
+| --- | --- | --- | --- |
+| `recon_subdomains` | recon | subfinder | passive subdomain enumeration |
+| `recon_probe` | recon | httpx | liveness / status / title / tech fingerprint |
+| `recon_portscan` | recon | naabu (nmap fallback) | top-1000 port scan, rate-capped |
+| `vuln_scan` | detect | nuclei | template-based detection → **candidates** |
+| `finding_record` | triage | — | upsert a finding; `confirmed` needs raw-HTTP POC + observed response |
+| `finding_list` | any | — | review findings by status |
+| `scope_check` | any | — | dry-run "is this target in scope?", with the refusal reason |
+| `report_render` | report | — | write the SRC-format Markdown report |
+| `flow_status` / `flow_advance` | any | — | query / move the phase machine (transitions audited) |
+| `audit_verify` | any | — | verify the hash-chained operation log |
+
+## Report format
+
+`report_render` includes **confirmed findings only** and writes `SRC-REPORT-<date>.md` into the engagement directory (`~/.dsh/deepseek-harness-cyber/<engagement>/`), one section sequence per finding:
+
+```
+### 漏洞名称
+### 漏洞链接
+### 漏洞描述及危害
+### 漏洞复现过程        (步骤 + HTTP raw POC + 服务器响应证据)
+### 修复建议
+```
+
+A finding cannot become `confirmed` without `poc.rawRequest` (raw HTTP request) and `poc.observedResponse` (the proving excerpt) — scanner hits stay `candidate` until actually reproduced. Review the generated report before submitting it anywhere.
+
+## Safety boundaries (by design)
+
+- **Scope enforcement**: structured tools hard-check every target (not configurable — the autonomous path must stay inside the written authorization); the bash gate (`tools/pre-execute`) catches shell commands referencing out-of-scope hosts and either denies them (default) or escalates to the human operator (`ask`; headless fails closed). Fail-closed on empty scope, unverifiable hostnames in CIDR-only scope, and private/loopback addresses (unless `allowPrivate`).
+- **Detection, not exploitation**: the tool set stops at detection + non-destructive verification. There is no exploitation module; the rules injected into the prompt forbid data extraction, writes, and DoS during verification.
+- **Tamper-evident audit**: every tool call, scope denial, phase transition and report render is appended to `audit.jsonl` as a SHA-256 hash chain. `audit_verify` detects any modification of historical records.
+- **Typed errors**: all failures are `{ level: FATAL|RETRYABLE|WARNING, error_code, retry_after_ms?, fallback_action? }` so the agent reacts programmatically.
+
+Design details and the mapping from a generic "harness plugin contract" onto real dsh mechanisms are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Development
+
+```sh
+npm test        # node --test over the pure modules (scope, gate, findings, report, audit, errors)
+```
+
+Two integration smoke tests exercise the plugin on a real Cordis context and
+drive the tool handlers end to end. They need the plugin installed into a
+profile (peer dependencies resolve from the profile's node_modules):
+
+```sh
+cp tests/smoke.cordis.mjs tests/smoke.tools.mjs ~/.dsh/profiles/cyber/
+cd ~/.dsh/profiles/cyber
+node --preserve-symlinks smoke.cordis.mjs   # mount → inspect → dispose → verify audit chain
+node --preserve-symlinks smoke.tools.mjs    # scope denial, evidence gate, phases, report render
+```
+
+## Provenance and license
+
+- `skills/` is copied from `Anthropic-Cybersecurity-Skills-main/skills`; `index.json` is the upstream catalog. Both are Apache-2.0 and retain their per-skill license files.
+- The upstream library is an independent community project and is **not affiliated with Anthropic**. Its offensive and dual-use material is for authorized penetration testing, security research, defense, and education only. Follow the upstream rules of engagement and applicable law.

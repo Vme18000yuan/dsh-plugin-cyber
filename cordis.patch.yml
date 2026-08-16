@@ -1,0 +1,22 @@
+# Mount the package-local skills and the engagement pipeline exported by
+# index.js. The plugin derives its resource path from import.meta.url, so this
+# row remains valid when pnpm installs the bundle into any profile directory.
+#
+# Engagement config (authorization scope!) does NOT belong in this bundle row:
+# override it per profile in ~/.dsh/profiles/<profile>/cordis.patch.yml —
+# a patch targets a row by id and replaces its whole config, e.g.
+#
+#   - id: deepseek-harness-cyber
+#     config:
+#       engagement: acme-src-2026q3
+#       scope:
+#         domains: ['example.com', 'example.cn']
+#         cidrs: ['203.0.113.0/24']
+#         allowPrivate: false
+#       gateBash: deny
+#       maxScanRate: 50
+#
+# With no scope configured the pipeline refuses every network operation.
+- insert:
+    - id: deepseek-harness-cyber
+      name: 'deepseek-harness-cyber'

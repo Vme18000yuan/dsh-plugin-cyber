@@ -1,0 +1,59 @@
+{
+  "name": "deepseek-harness-cyber",
+  "version": "0.3.0",
+  "description": "DeepSeek Harness bundle: 817 cybersecurity skills plus a scope-gated recon/detect/triage/report pipeline for authorized SRC testing",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./index.json": "./index.json",
+    "./MANIFEST.json": "./MANIFEST.json",
+    "./src/*": "./src/*",
+    "./skills/*": "./skills/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "src",
+    "docs",
+    "cordis.patch.yml",
+    "index.json",
+    "MANIFEST.json",
+    "skills",
+    "README.md",
+    "README.zh.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mukul975/Anthropic-Cybersecurity-Skills"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "cybersecurity",
+    "dfir",
+    "threat-intelligence",
+    "incident-response",
+    "penetration-testing"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-home-paths": "^0.1.0-rc.5",
+    "@deepseek-ai/dsh-skill-filesystem": "^0.1.0-rc.5",
+    "@deepseek-ai/dsh-tools": "^0.1.0-rc.5",
+    "@deepseek-ai/schemastery": "^3.18.1"
+  }
+}

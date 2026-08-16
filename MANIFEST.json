@@ -1,0 +1,143 @@
+{
+  "name": "deepseek-harness-cyber",
+  "version": "0.3.0",
+  "description": "Authorized-SRC pentest pipeline bundle: 817 cybersecurity skills + scope-gated recon/detect/triage/report tooling for the DeepSeek Harness",
+  "lifecycle": {
+    "model": "cordis-effects",
+    "note": "apply(ctx, config) registers tools/listeners/prompt sections as reversible effects; framework unwinds them on unload. File resources (audit log) are wrapped in ctx.effect disposers that flush before teardown."
+  },
+  "inject": [
+    "skills",
+    "tools",
+    "systemPrompt"
+  ],
+  "config": {
+    "schema": "exported schemastery Config (validated by the loader before apply)",
+    "keys": [
+      "engagement",
+      "dataDir",
+      "scope.domains",
+      "scope.cidrs",
+      "scope.allowPrivate",
+      "gateBash (deny|ask|off)",
+      "gateAllow",
+      "maxScanRate",
+      "maxFindings"
+    ]
+  },
+  "permissions": {
+    "process.spawn": [
+      "subfinder",
+      "httpx",
+      "naabu",
+      "nmap",
+      "nuclei"
+    ],
+    "fs.write": [
+      "<dataDir>/findings.jsonl",
+      "<dataDir>/audit.jsonl",
+      "<dataDir>/flow.json",
+      "<dataDir>/SRC-REPORT-*.md"
+    ],
+    "network.egress": "in-scope targets only, enforced in-tool and (best-effort) on the bash tool",
+    "env.access": "none",
+    "note": "no telemetry, no exfiltration; all artifacts stay in the local engagement directory"
+  },
+  "tools": [
+    {
+      "name": "recon_subdomains",
+      "phase": "recon",
+      "timeoutMs": 180000,
+      "concurrencySafe": true,
+      "dependsOn": "subfinder"
+    },
+    {
+      "name": "recon_probe",
+      "phase": "recon",
+      "timeoutMs": 180000,
+      "concurrencySafe": true,
+      "dependsOn": "httpx"
+    },
+    {
+      "name": "recon_portscan",
+      "phase": "recon",
+      "timeoutMs": 300000,
+      "concurrencySafe": true,
+      "dependsOn": "naabu or nmap"
+    },
+    {
+      "name": "vuln_scan",
+      "phase": "detect",
+      "timeoutMs": 600000,
+      "concurrencySafe": true,
+      "dependsOn": "nuclei"
+    },
+    {
+      "name": "finding_record",
+      "phase": "triage",
+      "timeoutMs": 15000,
+      "concurrencySafe": false,
+      "dependsOn": null
+    },
+    {
+      "name": "finding_list",
+      "phase": "any",
+      "timeoutMs": 15000,
+      "concurrencySafe": true,
+      "dependsOn": null
+    },
+    {
+      "name": "report_render",
+      "phase": "report",
+      "timeoutMs": 30000,
+      "concurrencySafe": false,
+      "dependsOn": null
+    },
+    {
+      "name": "flow_status",
+      "phase": "any",
+      "timeoutMs": 10000,
+      "concurrencySafe": true,
+      "dependsOn": null
+    },
+    {
+      "name": "scope_check",
+      "phase": "any",
+      "timeoutMs": 5000,
+      "concurrencySafe": true,
+      "dependsOn": null
+    },
+    {
+      "name": "flow_advance",
+      "phase": "any",
+      "timeoutMs": 10000,
+      "concurrencySafe": false,
+      "dependsOn": null
+    },
+    {
+      "name": "audit_verify",
+      "phase": "any",
+      "timeoutMs": 30000,
+      "concurrencySafe": true,
+      "dependsOn": null
+    }
+  ],
+  "errors": {
+    "levels": [
+      "FATAL",
+      "RETRYABLE",
+      "WARNING"
+    ],
+    "shape": "{ ok: false, error: { level, error_code, message, retry_after_ms?, fallback_action?, meta? } }"
+  },
+  "audit": {
+    "file": "<dataDir>/audit.jsonl",
+    "scheme": "sha256 hash chain (prevHash links); verify with the audit_verify tool or AuditLog.verify()",
+    "guarantee": "tamper-evident, append-only, flushed on plugin unload"
+  },
+  "policy": {
+    "scope": "empty scope denies everything; private addresses denied unless scope.allowPrivate",
+    "evidenceGate": "findings cannot reach status=confirmed (and thus the report) without poc.rawRequest + poc.observedResponse",
+    "bashGate": "tools/pre-execute gates bash commands referencing out-of-scope hosts. Modes: deny (default) | ask (human approval via harness approval seam; headless profiles fail closed to deny) | off. The hard scope checks inside structured recon/scan/finding tools are not configurable."
+  }
+}
