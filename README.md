@@ -1,4 +1,9 @@
 # deepseek-harness-cyber
+**本项目由CodeWork赞助**
+CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型，官方官方半价
+
+![Uploading ChatGPT Image 2026年8月16日 22_16_12.png…]()
+
 
 English | [简体中文](README.zh.md)
 
