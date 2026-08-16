@@ -1,4 +1,10 @@
-# deepseek-harness-cyber
+# dsh-plugin-cyber
+
+**本项目由CodeWork赞助**
+CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型，官方官方半价，官方官方半价，gpt 0.08倍率**，**https://coding101.site**
+
+![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
+![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896679003-9197b0e2-e856-4f53-8b9a-14b49215c015.png)
 
 English | [简体中文](README.zh.md)
 
@@ -21,7 +27,7 @@ pnpm dsh plugin --profile cyber add ../deepseek-harness-cyber
 Edit `~/.dsh/profiles/cyber/cordis.patch.yml` — a patch targets a row by id and replaces its whole config:
 
 ```yaml
-- id: deepseek-harness-cyber
+- id: dsh-plugin-cyber
   config:
     engagement: acme-src-2026q3
     scope:
@@ -59,7 +65,7 @@ The agent sees the current phase, the authorized scope, and the operating rules 
 
 ## Report format
 
-`report_render` includes **confirmed findings only** and writes `SRC-REPORT-<date>.md` into the engagement directory (`~/.dsh/deepseek-harness-cyber/<engagement>/`), one section sequence per finding:
+`report_render` includes **confirmed findings only** and writes `SRC-REPORT-<date>.md` into the engagement directory (`~/.dsh/dsh-plugin-cyber/<engagement>/`), one section sequence per finding:
 
 ```
 ### 漏洞名称

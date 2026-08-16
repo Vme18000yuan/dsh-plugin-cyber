@@ -6,7 +6,7 @@
  *   cd ~/.dsh/profiles/cyber && node --preserve-symlinks smoke.tools.mjs
  */
 import { Context } from '@deepseek-ai/cordis'
-import * as plugin from 'deepseek-harness-cyber'
+import * as plugin from 'dsh-plugin-cyber'
 
 const DIR = process.env.SMOKE_DIR || 'C:/Users/lenovo/AppData/Local/Temp/dsh-cyber-tools'
 

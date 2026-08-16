@@ -1,5 +1,5 @@
 {
-  "name": "deepseek-harness-cyber",
+  "name": "dsh-plugin-cyber",
   "version": "0.3.0",
   "description": "Authorized-SRC pentest pipeline bundle: 817 cybersecurity skills + scope-gated recon/detect/triage/report tooling for the DeepSeek Harness",
   "lifecycle": {

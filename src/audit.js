@@ -152,5 +152,5 @@ export function mountAudit(ctx, log) {
     yield async () => {
       await log.flush()
     }
-  }, 'deepseek-harness-cyber audit flush')
+  }, 'dsh-plugin-cyber audit flush')
 }

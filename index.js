@@ -10,7 +10,7 @@ import { mountBashGate } from './src/gate.js'
 import { mountReconTools, mountFindingTools } from './src/tools.js'
 
 /** Stable loader name for the bundled cybersecurity skill provider. */
-export const name = 'deepseek-harness-cyber'
+export const name = 'dsh-plugin-cyber'
 
 /** The provider requires the host skill registry; tools/prompt services come from dsh-base. */
 export const inject = ['skills', 'tools', 'systemPrompt']
@@ -24,7 +24,7 @@ export const inject = ['skills', 'tools', 'systemPrompt']
  */
 export const Config = Schema.object({
   engagement: Schema.string().description('Engagement name; namespaces the data directory.').default('default'),
-  dataDir: Schema.string().description('Override for the engagement data directory (default: ~/.dsh/deepseek-harness-cyber/<engagement>).').default(''),
+  dataDir: Schema.string().description('Override for the engagement data directory (default: ~/.dsh/dsh-plugin-cyber/<engagement>).').default(''),
   scope: Schema.object({
     domains: Schema.array(Schema.string()).description('Authorized root domains; subdomains included.').default([]),
     cidrs: Schema.array(Schema.string()).description('Authorized IPv4 CIDR ranges (IPv6: exact literals only).').default([]),
@@ -74,7 +74,7 @@ export function apply(ctx, config) {
 
   // 2. Engagement pipeline.
   const scope = createScope(config.scope)
-  const dir = config.dataDir || dshHomePath('deepseek-harness-cyber', sanitize(config.engagement))
+  const dir = config.dataDir || dshHomePath('dsh-plugin-cyber', sanitize(config.engagement))
 
   const audit = new AuditLog(dir)
   const store = new FindingStore(dir, { maxFindings: config.maxFindings })

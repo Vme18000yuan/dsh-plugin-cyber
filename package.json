@@ -1,5 +1,5 @@
 {
-  "name": "deepseek-harness-cyber",
+  "name": "dsh-plugin-cyber",
   "version": "0.3.0",
   "description": "DeepSeek Harness bundle: 817 cybersecurity skills plus a scope-gated recon/detect/triage/report pipeline for authorized SRC testing",
   "type": "module",

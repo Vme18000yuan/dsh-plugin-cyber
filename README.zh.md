@@ -1,10 +1,17 @@
-# deepseek-harness-cyber
+# dsh-plugin-cyber
 
-[English](README.md) | 简体中文
+**本项目由CodeWork赞助**
+**CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型，官方官方半价，gpt 0.08倍率**，**https://coding101.site**
+
+![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
+
+![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896679003-9197b0e2-e856-4f53-8b9a-14b49215c015.png)
+
+
 
 面向**授权 SRC 测试 / 漏洞众测**场景的 DeepSeek Harness (dsh) 插件包。它将两类能力挂载进 dsh 配置档（profile):
 
-1. **817 个网络安全技能手册** —— 来自上游社区项目 [Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills)(与 Anthropic 官方无关)，以隔离的包内技能提供者形式挂载，覆盖 Web 安全、API 安全、漏洞管理、渗透测试、数字取证、威胁狩猎等 40+ 个子域。
+1. **817 个网络安全技能手册** —— 以隔离的包内技能提供者形式挂载，覆盖 Web 安全、API 安全、漏洞管理、渗透测试、数字取证、威胁狩猎等 40+ 个子域。
 2. **一条渗透测试流水线** —— `信息收集 → 漏洞探测 → 人工/工具复现 → SRC 报告` 四阶段编排：带授权范围门禁的信息收集与探测工具、带证据门禁的漏洞发现存储、中文 SRC 格式报告生成器、阶段状态机与 prompt 引导、哈希链式操作审计日志。
 
 > **授权在这里是技术控制，不是免责声明。** 所有联网工具在配置授权范围(`scope.domains` / `scope.cidrs`)之前拒绝执行任何操作——空范围 = 全部拒绝。请仅对你获得授权的资产使用本插件，并遵守所在 SRC/众测项目的操作规则与适用法律。
@@ -71,7 +78,7 @@ go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
 编辑 `~/.dsh/profiles/cyber/cordis.patch.yml`(Windows 下为 `%USERPROFILE%\.dsh\profiles\cyber\cordis.patch.yml`)。补丁按行 id 定位并**整体替换**该行的 config:
 
 ```yaml
-- id: deepseek-harness-cyber
+- id: dsh-plugin-cyber
   config:
     engagement: acme-src-2026q3          # 项目代号,隔离数据目录
     scope:
@@ -187,7 +194,7 @@ Content-Type: application/json
 | 键 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
 | `engagement` | string | `default` | 项目代号，决定数据目录名 |
-| `dataDir` | string | `~/.dsh/deepseek-harness-cyber/<engagement>` | 数据目录覆盖 |
+| `dataDir` | string | `~/.dsh/dsh-plugin-cyber/<engagement>` | 数据目录覆盖 |
 | `scope.domains` | string[] | `[]` | 授权根域（含子域）；留空则拒绝全部 |
 | `scope.cidrs` | string[] | `[]` | 授权 IPv4 CIDR;IPv6 仅精确地址 |
 | `scope.allowPrivate` | boolean | `false` | 允许私网/回环/保留地址（靶场用） |

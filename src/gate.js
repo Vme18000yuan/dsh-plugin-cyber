@@ -112,7 +112,7 @@ export function decideBash(command, scope, opts = {}) {
  */
 export function gateResponse(decision, mode) {
   if (!decision) return null
-  const reason = `[deepseek-harness-cyber scope gate] ${decision.reason}`
+  const reason = `[dsh-plugin-cyber scope gate] ${decision.reason}`
   return mode === 'ask' ? { kind: 'ask', reason } : { kind: 'deny', reason }
 }
 

@@ -6,7 +6,7 @@
  *   cd ~/.dsh/profiles/cyber && node --preserve-symlinks smoke.cordis.mjs
  */
 import { Context } from '@deepseek-ai/cordis'
-import * as plugin from 'deepseek-harness-cyber'
+import * as plugin from 'dsh-plugin-cyber'
 
 class Stub {
   constructor(key) { this.key = key }
@@ -40,7 +40,7 @@ for (const [name, def] of registered.tools) {
 }
 
 // audit chain: plugin.load was appended at mount; flush happens at dispose
-const { AuditLog } = await import('deepseek-harness-cyber/src/audit.js').catch(() => import('file:///E:/SKill/deepseek-harness/deepseek-harness-cyber/src/audit.js'))
+const { AuditLog } = await import('dsh-plugin-cyber/src/audit.js').catch(() => import('file:///E:/SKill/deepseek-harness/dsh-plugin-cyber/src/audit.js'))
 const dir = process.env.SMOKE_DIR || 'C:/Users/lenovo/AppData/Local/Temp/dsh-cyber-smoke'
 
 await fiber.dispose() // reversible effects unwind; audit queue flushes here

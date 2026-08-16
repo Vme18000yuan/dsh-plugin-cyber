@@ -46,7 +46,7 @@ instead:
   scope before spawning; subprocesses are spawned with `execFile` and an
   argument array (no shell), so arguments cannot escape into metacharacters;
 - fs: all writes stay inside the engagement data dir
-  (`~/.dsh/deepseek-harness-cyber/<engagement>/`);
+  (`~/.dsh/dsh-plugin-cyber/<engagement>/`);
 - env: the plugin reads no environment variables;
 - the residual risk (a plugin is in-process code) is a harness property, not
   something one plugin can fix.
