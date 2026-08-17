@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createScope, normalizeTarget } from '../src/scope.js'
+import { createScope, createScopeManager, normalizeTarget, validateScopeConfig } from '../src/scope.js'
 
 const scoped = () =>
   createScope({ domains: ['example.com', '*.api.test.cn'], cidrs: ['185.199.108.0/22'], allowPrivate: false })
@@ -66,4 +66,31 @@ test('hostname against CIDR-only scope is denied as unverifiable', () => {
 test('unparseable targets are denied', () => {
   const s = scoped()
   assert.equal(s.test('http://[').allow, false)
+})
+
+test('scope manager starts empty (deny-all) and enforces after set()', () => {
+  const m = createScopeManager()
+  assert.equal(m.configured, false)
+  assert.equal(m.test('example.com').allow, false) // deny-all until set
+
+  m.set({ domains: ['example.com'], cidrs: [], allowPrivate: false })
+  assert.equal(m.configured, true)
+  assert.equal(m.test('a.example.com').allow, true)
+  assert.equal(m.test('other.net').allow, false)
+
+  // a later set() fully replaces the prior scope
+  m.set({ domains: ['other.net'], cidrs: [], allowPrivate: false })
+  assert.equal(m.test('a.example.com').allow, false)
+  assert.equal(m.test('other.net').allow, true)
+})
+
+test('validateScopeConfig flags malformed cidrs and domains', () => {
+  const { invalidCidrs, invalidDomains } = validateScopeConfig({
+    domains: ['example.com', 'not_a_domain', 'nodot'],
+    cidrs: ['10.0.0.0/8', '999.1.1.1/24', 'garbage'],
+  })
+  assert.deepEqual(invalidCidrs, ['999.1.1.1/24', 'garbage'])
+  assert.ok(invalidDomains.includes('not_a_domain'))
+  assert.ok(invalidDomains.includes('nodot'))
+  assert.ok(!invalidDomains.includes('example.com'))
 })

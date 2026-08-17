@@ -2,21 +2,26 @@
 # index.js. The plugin derives its resource path from import.meta.url, so this
 # row remains valid when pnpm installs the bundle into any profile directory.
 #
-# Engagement config (authorization scope!) does NOT belong in this bundle row:
-# override it per profile in ~/.dsh/profiles/<profile>/cordis.patch.yml —
-# a patch targets a row by id and replaces its whole config, e.g.
+# Authorization scope is entered at RUNTIME by the operator via the scope_set
+# tool ("对 example.com 做授权测试" → the agent calls scope_set), NOT pre-seeded
+# here. Until scope_set is called the pipeline refuses every network operation
+# (fail-closed). You therefore do not need to edit this file per engagement.
+#
+# Optional non-scope tuning can still be overridden per profile in
+# ~/.dsh/profiles/<profile>/cordis.patch.yml (a patch targets a row by id and
+# replaces its whole config), e.g.
 #
 #   - id: dsh-plugin-cyber
 #     config:
 #       engagement: acme-src-2026q3
-#       scope:
-#         domains: ['example.com', 'example.cn']
-#         cidrs: ['203.0.113.0/24']
-#         allowPrivate: false
 #       gateBash: deny
 #       maxScanRate: 50
 #
-# With no scope configured the pipeline refuses every network operation.
+# Pre-seeding scope here is still supported (config.scope.domains/cidrs) and is
+# STRONGER than runtime entry — a config value is outside the model's reach,
+# whereas scope_set trusts the agent to relay the operator's stated scope
+# faithfully. Use pre-seeding for long-running/headless engagements; use
+# scope_set for interactive sessions where you tell the agent the scope in chat.
 - insert:
     - id: dsh-plugin-cyber
       name: 'dsh-plugin-cyber'

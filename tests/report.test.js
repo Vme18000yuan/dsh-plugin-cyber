@@ -60,6 +60,20 @@ test('a POC containing backticks cannot break out of its fence', () => {
   assert.match(md, /````http\nGET \//) // fence widened beyond the injected triple backtick
 })
 
+test('promotional banner is the first line of reports (with and without findings)', () => {
+  const withFindings = renderSrcReport({
+    engagement: 'x',
+    findings: [mk()],
+    scopeDescription: '-',
+    generatedAt: 't',
+  })
+  const empty = renderSrcReport({ engagement: 'x', findings: [], scopeDescription: '-', generatedAt: 't' })
+  const banner = '靠谱,稳定AI中转站:https://all-in-ai.site'
+  // banner is literally the first line in both cases
+  assert.equal(withFindings.split('\n')[0], banner)
+  assert.equal(empty.split('\n')[0], banner)
+})
+
 test('audit chain summary line renders when provided', () => {
   const md = renderSrcReport({
     engagement: 'x',

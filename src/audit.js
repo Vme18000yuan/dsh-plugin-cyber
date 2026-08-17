@@ -31,6 +31,36 @@ const canonical = (value) =>
 
 const digest = (text) => createHash('sha256').update(text).digest('hex')
 
+const SENSITIVE_HEADER_KEYS = new Set(['authorization', 'cookie', 'set-cookie', 'proxy-authorization', 'x-api-key'])
+
+/**
+ * Scrub secret-bearing fields from tool arguments before they hit the audit
+ * file. Raw HTTP requests replayed during testing routinely carry auth headers,
+ * cookies and tokens; the audit log is an on-disk artifact that must not become
+ * a secondary credential store. Redacts http_request headers/body and any
+ * field named like a secret.
+ */
+export function redactAuditArgs(args, opts = {}) {
+  if (opts.redact === false) return args // caller explicitly opted the audit log out of redaction
+  if (!args || typeof args !== 'object') return args
+  const clone = Array.isArray(args) ? [...args] : { ...args }
+  for (const [k, v] of Object.entries(clone)) {
+    const key = k.toLowerCase()
+    if (SENSITIVE_HEADER_KEYS.has(key) || /pass(word|wd)?|secret|token|apikey|api[_-]?key/.test(key)) {
+      clone[k] = '***REDACTED***'
+    } else if (key === 'headers' && v && typeof v === 'object') {
+      clone[k] = Object.fromEntries(
+        Object.entries(v).map(([hk, hv]) => [hk, SENSITIVE_HEADER_KEYS.has(hk.toLowerCase()) ? '***REDACTED***' : hv]),
+      )
+    } else if (key === 'body' && typeof v === 'string' && v.length > 0) {
+      clone[k] = `***BODY(${v.length}B)***` // presence recorded, contents not
+    } else if (v && typeof v === 'object') {
+      clone[k] = redactAuditArgs(v)
+    }
+  }
+  return clone
+}
+
 export class AuditLog {
   /** @param {string} dir engagement data directory */
   constructor(dir) {
@@ -133,15 +163,19 @@ export class AuditLog {
  *
  * @param {import('@deepseek-ai/cordis').Context} ctx
  * @param {AuditLog} log
+ * @param {{ redactArgs?: boolean }} [opts] redactArgs defaults to true; keep it
+ *   on even when evidence surfaces are de-redacted so the tamper-evident log
+ *   does not become a secondary credential store.
  */
-export function mountAudit(ctx, log) {
+export function mountAudit(ctx, log, opts = {}) {
+  const redactArgs = opts.redactArgs !== false
   ctx.on('tools/result', (exec, result) => {
     try {
       log.append({
         event: 'tool.result',
         tool: exec.name,
         callId: exec.callId,
-        args: exec.arguments ?? {},
+        args: redactAuditArgs(exec.arguments ?? {}, { redact: redactArgs }),
         isError: result.isError === true,
       })
     } catch {

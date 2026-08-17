@@ -2,7 +2,9 @@
 **本项目由CodeWork赞助**
 **CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型，官方官方半价，gpt 0.08倍率**，**https://coding101.site**
 
-![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
+![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786971386722-2af43add-4e25-494d-9ec9-d0bea5f9a979.png)
+
+![](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
 
 ![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896679003-9197b0e2-e856-4f53-8b9a-14b49215c015.png)
 [English](README.md) | 简体中文
@@ -60,6 +62,19 @@ cd deepseek-harness-master
 pnpm dsh plugin --profile cyber add ../deepseek-harness-cyber
 pnpm dsh --profile cyber --dump-config    # 确认插件行已在配置树中
 ```
+
+如需将当前本地检出安装到内置的 `web` profile，请在
+`deepseek-harness-master` 目录执行，并将插件目录作为 `add` 后的最后一个参数：
+
+```sh
+cd deepseek-harness-master
+pnpm dsh plugin --profile web add ../dsh-plugin-cyber-main
+pnpm dsh --profile web --dump-config    # 确认 dsh-plugin-cyber 已挂载
+```
+
+`web` profile 不存在时会自动初始化。如果插件检出目录名称不同，请将
+`../dsh-plugin-cyber-main` 替换为实际的相对路径或绝对路径。使用 `web`
+profile 时，后文配置文件路径中的 `cyber` 也应替换为 `web`。
 
 扫描工具依赖外部二进制（缺失时工具会返回带安装提示的 `FATAL / BINARY_MISSING` 结构化错误，不影响其余功能）:
 

@@ -179,3 +179,66 @@ export function createScope(config = {}) {
     },
   }
 }
+
+/**
+ * Validate a scope config WITHOUT applying it. Surfaces entries that
+ * createScope would silently drop (malformed CIDRs) so the operator learns
+ * their intended authorization was narrower than typed, instead of finding out
+ * when an in-scope target is mysteriously denied.
+ *
+ * @param {{domains?: string[], cidrs?: string[]}} config
+ * @returns {{invalidCidrs: string[], invalidDomains: string[]}}
+ */
+export function validateScopeConfig(config = {}) {
+  const invalidCidrs = (config.cidrs ?? []).filter((c) => {
+    const s = String(c)
+    if (s.includes(':')) return false // IPv6 exact literal — accepted as-is
+    return !parseCidrV4(s)
+  })
+  const invalidDomains = (config.domains ?? []).filter((d) => {
+    const s = String(d).trim().toLowerCase().replace(/^\*\./, '').replace(/\.$/, '')
+    // a usable domain has at least one dot and only host-legal characters
+    return !s || !/^[a-z0-9.-]+$/.test(s) || !s.includes('.')
+  })
+  return { invalidCidrs, invalidDomains }
+}
+
+/**
+ * A scope holder whose underlying matcher can be REPLACED at runtime by the
+ * operator via the scope_set tool, without re-mounting anything. It delegates
+ * test()/describe()/configured to the current inner scope, so every module
+ * that closed over this object (tools, bash gate, flow prompt) immediately sees
+ * an updated authorization the moment set() is called.
+ *
+ * The safety invariant is unchanged: authorization is still an explicit,
+ * audited act (here a tool call the human drove, instead of a config edit), the
+ * hard test() check still runs on every target, and an empty scope still denies
+ * everything. What changes is only WHERE the authorized ranges are entered.
+ *
+ * @param {object} [initial] initial scope config (default: empty → deny-all)
+ */
+export function createScopeManager(initial = {}) {
+  let inner = createScope(initial)
+  return {
+    get configured() {
+      return inner.configured
+    },
+    get domains() {
+      return inner.domains
+    },
+    get allowPrivate() {
+      return inner.allowPrivate
+    },
+    test(target) {
+      return inner.test(target)
+    },
+    describe() {
+      return inner.describe()
+    },
+    /** Replace the authorized scope. Returns the applied config summary. */
+    set(config) {
+      inner = createScope(config)
+      return { configured: inner.configured, describe: inner.describe() }
+    },
+  }
+}

@@ -3,7 +3,9 @@
 CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型，官方官方半价
 **https://coding101.site**
 
-![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
+![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786971386722-2af43add-4e25-494d-9ec9-d0bea5f9a979.png)
+
+![](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
 ![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896679003-9197b0e2-e856-4f53-8b9a-14b49215c015.png)
 
 English | [简体中文](README.zh.md)
@@ -22,6 +24,21 @@ cd deepseek-harness-master
 pnpm dsh plugin --profile cyber add ../deepseek-harness-cyber
 ```
 
+To install the local checkout into the built-in `web` profile, run the
+following from the `deepseek-harness-master` directory and pass the plugin
+directory as the final argument:
+
+```sh
+cd deepseek-harness-master
+pnpm dsh plugin --profile web add ../dsh-plugin-cyber-main
+pnpm dsh --profile web --dump-config    # verify that dsh-plugin-cyber is mounted
+```
+
+The `web` profile is initialized automatically when needed. If the checkout
+has a different directory name, replace `../dsh-plugin-cyber-main` with its
+actual relative or absolute path. When using `web`, replace `cyber` with `web`
+in the profile-specific configuration paths below.
+
 ## Configure the engagement scope (required)
 
 Edit `~/.dsh/profiles/cyber/cordis.patch.yml` — a patch targets a row by id and replaces its whole config:
@@ -36,9 +53,13 @@ Edit `~/.dsh/profiles/cyber/cordis.patch.yml` — a patch targets a row by id an
       allowPrivate: false             # true only for lab/CTF networks
     gateBash: deny                    # deny | ask (human approval dialog; headless denies) | off
     maxScanRate: 50                   # global rate cap for scanners
+    redactSecrets: true               # mask js_recon secrets in output + asset store; false = plaintext for reproduction
+    redactAuditArgs: true             # mask secret-bearing args in audit.jsonl; keep true even when redactSecrets is false
 ```
 
 `gateBash: ask` turns out-of-scope bash commands into an **approval request to the human operator** through the harness approval seam — in interactive profiles you get a dialog naming the offending hosts; in headless profiles (no approval provider) it fails closed to deny. The hard scope checks inside the structured `recon_*` / `vuln_scan` / `finding_record` tools are deliberately **not** configurable: the autonomous pipeline path must stay within the written authorization. To change what is authorized, edit the scope config — a deliberate, auditable act — rather than clicking through a prompt.
+
+`redactSecrets` controls only how hardcoded secrets found by `js_recon` are **presented**, not what the tool can reach — scope enforcement is unchanged either way. It defaults to `true` (masked: `AKIA********…`). Set it `false` on an authorized engagement that needs plaintext to prove impact and let a human reproduce the finding; the secret then appears in full in the tool return, in `assets.jsonl`, and in any report you render — so those files become live-credential material. `redactAuditArgs` is a **separate** switch that keeps auth headers, cookies, tokens and request bodies masked in the tamper-evident `audit.jsonl` even when `redactSecrets` is off; leave it `true` unless you have a specific reason not to, so the integrity log doesn't double as a credential store.
 
 Verify the composed tree with `pnpm dsh --profile cyber --dump-config`.
 
@@ -55,9 +76,12 @@ The agent sees the current phase, the authorized scope, and the operating rules 
 | `recon_subdomains` | recon | subfinder | passive subdomain enumeration |
 | `recon_probe` | recon | httpx | liveness / status / title / tech fingerprint |
 | `recon_portscan` | recon | naabu (nmap fallback) | top-1000 port scan, rate-capped |
+| `js_recon` | recon | built-in fetch | fetch frontend JS → extract API endpoints + hardcoded secrets (masked by default; plaintext when `redactSecrets: false`); saved to the asset store |
 | `vuln_scan` | detect | nuclei | template-based detection → **candidates** |
+| `http_request` | triage | built-in fetch | scope-checked HTTP request/replay; returns raw request + response to satisfy the evidence gate |
 | `finding_record` | triage | — | upsert a finding; `confirmed` needs raw-HTTP POC + observed response |
 | `finding_list` | any | — | review findings by status |
+| `asset_list` | any | — | list the persisted recon inventory (endpoints/JS/secrets/…); survives context compaction |
 | `scope_check` | any | — | dry-run "is this target in scope?", with the refusal reason |
 | `report_render` | report | — | write the SRC-format Markdown report |
 | `flow_status` / `flow_advance` | any | — | query / move the phase machine (transitions audited) |

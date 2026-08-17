@@ -3,8 +3,37 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AuditLog } from '../src/audit.js'
+import { AuditLog, redactAuditArgs } from '../src/audit.js'
 import { Level, fatal, toErrorResult } from '../src/errors.js'
+
+test('redactAuditArgs scrubs headers, body and secret-named fields', () => {
+  const out = redactAuditArgs({
+    url: 'https://example.com/login',
+    headers: { Authorization: 'Bearer xyz', Accept: '*/*' },
+    body: '{"password":"hunter2"}',
+    apiKey: 'AKIAsecret',
+    nested: { token: 't0ken', keep: 'ok' },
+  })
+  assert.equal(out.url, 'https://example.com/login') // untouched
+  assert.equal(out.headers.Authorization, '***REDACTED***')
+  assert.equal(out.headers.Accept, '*/*')
+  assert.match(out.body, /^\*\*\*BODY\(\d+B\)\*\*\*$/)
+  assert.equal(out.apiKey, '***REDACTED***')
+  assert.equal(out.nested.token, '***REDACTED***')
+  assert.equal(out.nested.keep, 'ok')
+})
+
+test('redactAuditArgs passes args through unchanged when redact:false', () => {
+  const args = {
+    headers: { Authorization: 'Bearer xyz' },
+    body: '{"password":"hunter2"}',
+    apiKey: 'AKIAsecret',
+  }
+  const out = redactAuditArgs(args, { redact: false })
+  assert.equal(out, args) // identity: no scrubbing applied
+  assert.equal(out.headers.Authorization, 'Bearer xyz')
+  assert.equal(out.apiKey, 'AKIAsecret')
+})
 
 async function withDir(fn) {
   const dir = await mkdtemp(join(tmpdir(), 'dsh-cyber-audit-'))

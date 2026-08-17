@@ -22,7 +22,12 @@
       "gateBash (deny|ask|off)",
       "gateAllow",
       "maxScanRate",
-      "maxFindings"
+      "maxFindings",
+      "maxAssets",
+      "httpMaxBytes",
+      "httpMaxRedirects",
+      "redactSecrets",
+      "redactAuditArgs"
     ]
   },
   "permissions": {
@@ -35,13 +40,14 @@
     ],
     "fs.write": [
       "<dataDir>/findings.jsonl",
+      "<dataDir>/assets.jsonl",
       "<dataDir>/audit.jsonl",
       "<dataDir>/flow.json",
       "<dataDir>/SRC-REPORT-*.md"
     ],
-    "network.egress": "in-scope targets only, enforced in-tool and (best-effort) on the bash tool",
+    "network.egress": "in-scope targets only, enforced in-tool (recon/scan + http_request/js_recon check every URL and every redirect hop) and (best-effort) on the bash tool",
     "env.access": "none",
-    "note": "no telemetry, no exfiltration; all artifacts stay in the local engagement directory"
+    "note": "no telemetry, no exfiltration; all artifacts stay in the local engagement directory. Stored secrets and audit args are redacted by default (redactSecrets/redactAuditArgs); operators may set redactSecrets=false on authorized engagements to persist plaintext credentials for reproduction, which makes assets.jsonl and rendered reports credential-bearing."
   },
   "tools": [
     {
@@ -66,11 +72,32 @@
       "dependsOn": "naabu or nmap"
     },
     {
+      "name": "js_recon",
+      "phase": "recon",
+      "timeoutMs": 120000,
+      "concurrencySafe": true,
+      "dependsOn": null
+    },
+    {
       "name": "vuln_scan",
       "phase": "detect",
       "timeoutMs": 600000,
       "concurrencySafe": true,
       "dependsOn": "nuclei"
+    },
+    {
+      "name": "http_request",
+      "phase": "triage",
+      "timeoutMs": 30000,
+      "concurrencySafe": true,
+      "dependsOn": null
+    },
+    {
+      "name": "asset_list",
+      "phase": "any",
+      "timeoutMs": 15000,
+      "concurrencySafe": true,
+      "dependsOn": null
     },
     {
       "name": "finding_record",

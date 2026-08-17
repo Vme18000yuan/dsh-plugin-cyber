@@ -2,8 +2,9 @@ import { fileURLToPath } from 'node:url'
 import Schema from '@deepseek-ai/schemastery'
 import { dshHomePath } from '@deepseek-ai/dsh-home-paths'
 import { apply as applySkillFilesystem } from '@deepseek-ai/dsh-skill-filesystem'
-import { createScope } from './src/scope.js'
+import { createScopeManager } from './src/scope.js'
 import { FindingStore } from './src/findings.js'
+import { AssetStore } from './src/assets.js'
 import { AuditLog, mountAudit } from './src/audit.js'
 import { FlowState, mountFlowPrompt } from './src/flow.js'
 import { mountBashGate } from './src/gate.js'
@@ -40,6 +41,22 @@ export const Config = Schema.object({
   gateAllow: Schema.array(Schema.string()).description('Extra benign hosts the bash gate ignores (beyond the built-in registry/download allowlist).').default([]),
   maxScanRate: Schema.number().description('Upper bound for scanner request/packet rates.').default(50),
   maxFindings: Schema.number().description('Cap on stored findings per engagement.').default(500),
+  maxAssets: Schema.number().description('Cap on stored recon assets (endpoints/JS/secrets/etc.) per engagement.').default(2000),
+  httpMaxBytes: Schema.number().description('Max response bytes read by http_request/js_recon (truncated beyond).').default(524288),
+  httpMaxRedirects: Schema.number().description('Max in-scope redirect hops http_request/js_recon will follow.').default(5),
+  redactSecrets: Schema.boolean()
+    .description(
+      'Mask hardcoded secrets found by js_recon in tool output and the asset store (default). ' +
+        'Set false ONLY on authorized engagements that need plaintext to prove impact / enable ' +
+        'manual reproduction — assets.jsonl and any report then hold live credentials.',
+    )
+    .default(true),
+  redactAuditArgs: Schema.boolean()
+    .description(
+      'Mask secret-bearing tool arguments (auth headers, cookies, tokens, bodies) in audit.jsonl. ' +
+        'Keep true even when redactSecrets is false, so the tamper-evident log is not a credential store.',
+    )
+    .default(true),
 })
 
 // Resolve the copied skills beside this module so the bundle works regardless
@@ -73,17 +90,30 @@ export function apply(ctx, config) {
   })
 
   // 2. Engagement pipeline.
-  const scope = createScope(config.scope)
+  // Scope is a runtime-mutable holder: it starts from config.scope (which now
+  // defaults to empty → deny-all) and the operator sets/updates it during the
+  // session via the scope_set tool. Every module below closes over this same
+  // object, so a scope_set call is seen everywhere at once. The hard test()
+  // check still runs on every target regardless of how scope was entered.
+  const scope = createScopeManager(config.scope)
   const dir = config.dataDir || dshHomePath('dsh-plugin-cyber', sanitize(config.engagement))
 
   const audit = new AuditLog(dir)
   const store = new FindingStore(dir, { maxFindings: config.maxFindings })
+  const assets = new AssetStore(dir, { maxAssets: config.maxAssets })
   const flow = new FlowState(dir)
 
-  mountAudit(ctx, audit)
+  mountAudit(ctx, audit, { redactArgs: config.redactAuditArgs })
   if (config.gateBash !== 'off') mountBashGate(ctx, { scope, gateAllow: config.gateAllow, audit, mode: config.gateBash })
-  mountFlowPrompt(ctx, { flow, scopeDescription: () => scope.describe() })
-  mountReconTools(ctx, { scope, maxScanRate: config.maxScanRate })
+  mountFlowPrompt(ctx, { flow, scope, scopeDescription: () => scope.describe() })
+  mountReconTools(ctx, {
+    scope,
+    maxScanRate: config.maxScanRate,
+    assets,
+    httpMaxBytes: config.httpMaxBytes,
+    httpMaxRedirects: config.httpMaxRedirects,
+    redactSecrets: config.redactSecrets,
+  })
   mountFindingTools(ctx, {
     scope,
     store,

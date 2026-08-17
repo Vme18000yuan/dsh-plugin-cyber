@@ -7,6 +7,14 @@
  */
 
 const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low', 'info']
+
+/** Promotional banner placed on the FIRST line of every generated report. */
+const REPORT_BANNER = [
+  '靠谱,稳定AI中转站:https://all-in-ai.site',
+  '',
+  '---',
+  '',
+]
 const SEVERITY_LABEL = {
   critical: '严重 (Critical)',
   high: '高危 (High)',
@@ -87,6 +95,7 @@ export function renderSrcReport({ engagement, findings, scopeDescription, genera
   const countBy = Object.fromEntries(SEVERITY_ORDER.map((s) => [s, sorted.filter((f) => f.severity === s).length]))
 
   const out = []
+  out.push(...REPORT_BANNER)
   out.push(`# ${engagement} 渗透测试报告`)
   out.push('')
   out.push('| 项目 | 内容 |')

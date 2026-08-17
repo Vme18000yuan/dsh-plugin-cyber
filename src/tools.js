@@ -12,7 +12,10 @@
  *   recon_subdomains  subfinder passive enumeration
  *   recon_probe       httpx liveness/tech fingerprint
  *   recon_portscan    naabu (or nmap fallback) port scan
+ *   js_recon          fetch frontend JS, extract endpoints + hardcoded secrets
  *   vuln_scan         nuclei template-based detection
+ *   http_request      scope-checked HTTP request/replay (verification evidence)
+ *   asset_list        list the persisted recon asset inventory
  *   finding_record    upsert a finding (evidence-gated confirmation)
  *   finding_list      list findings
  *   report_render     render confirmed findings as an SRC-format report
@@ -29,6 +32,9 @@ import { run, lines, parseNucleiJsonl } from './exec.js'
 import { validateFinding, ValidationError } from './findings.js'
 import { renderSrcReport } from './report.js'
 import { PHASES } from './flow.js'
+import { validateScopeConfig } from './scope.js'
+import { httpFetch, synthesizeRawRequest, redactHeaders, DEFAULT_MAX_BYTES, DEFAULT_MAX_REDIRECTS } from './http.js'
+import { extractJsUrls, extractEndpoints, extractSecrets } from './jsrecon.js'
 
 const text = (t) => [{ type: 'text', text: t }]
 // The DSL requires additionalProperties to be stated explicitly; true keeps
@@ -40,7 +46,7 @@ const jsonRender = (value) => text(JSON.stringify(value, null, 2))
 /** Spawn budget sits below the pipeline timeout so TIMEOUT reaches the model. */
 const spawnBudget = (timeoutMs) => Math.max(5_000, timeoutMs - 5_000)
 
-export function mountReconTools(ctx, { scope, maxScanRate }) {
+export function mountReconTools(ctx, { scope, maxScanRate, assets, httpMaxBytes = DEFAULT_MAX_BYTES, httpMaxRedirects = DEFAULT_MAX_REDIRECTS, redactSecrets = true }) {
   ctx.tools.register(
     defineTool({
       name: 'recon_subdomains',
@@ -225,9 +231,261 @@ export function mountReconTools(ctx, { scope, maxScanRate }) {
       },
     }),
   )
+
+  ctx.tools.register(
+    defineTool({
+      name: 'http_request',
+      description:
+        'Send a single scope-checked HTTP request and return the response, plus the raw HTTP request text ' +
+        'suitable for a finding’s poc.rawRequest. This is the evidence tool: use it in triage to REPLAY a ' +
+        'candidate and capture the proving request/response pair. The URL and every redirect hop are validated ' +
+        'against the authorized scope (redirects that leave scope are NOT followed). Non-GET methods are for ' +
+        'authorized, NON-DESTRUCTIVE verification only — never use it to write/delete data or cause DoS.',
+      parameters: {
+        url: { type: 'string', required: true, description: 'Absolute http(s) URL inside the authorized scope' },
+        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'], description: 'HTTP method (default GET)' },
+        headers: { type: 'object', additionalProperties: true, description: 'Optional request headers as a flat object' },
+        body: { type: 'string', description: 'Optional request body (ignored for GET/HEAD)' },
+        followRedirects: { type: 'boolean', description: 'Follow in-scope redirects (default true; out-of-scope hops always stop)' },
+      },
+      output: { schema: LOOSE_OBJECT, render: (_a, v) => jsonRender(v) },
+      timeoutMs: 30_000,
+      isConcurrencySafe: () => true,
+      async execute(args, exec) {
+        try {
+          if (typeof args.url !== 'string' || !/^https?:\/\//i.test(args.url)) {
+            throw fatal('BAD_URL', 'url must be an absolute http(s) URL')
+          }
+          const method = (args.method ?? 'GET').toUpperCase()
+          const headers = args.headers && typeof args.headers === 'object' ? args.headers : {}
+          const res = await httpFetch(args.url, {
+            method,
+            headers,
+            body: args.body,
+            scope,
+            signal: exec.signal,
+            maxBytes: httpMaxBytes,
+            maxRedirects: httpMaxRedirects,
+            followRedirects: args.followRedirects !== false,
+            timeoutMs: 25_000,
+          })
+          const rawRequest = synthesizeRawRequest({ method, url: args.url, headers, body: args.body })
+          // Cap the body echoed back to the model; the full slice already
+          // respects httpMaxBytes but keep tool output lean.
+          const bodyExcerpt = res.body.length > 8000 ? res.body.slice(0, 8000) + '\n…[truncated]' : res.body
+          return {
+            ok: true,
+            status: res.status,
+            responseHeaders: res.headers,
+            bodyExcerpt,
+            bodyBytes: res.bytes,
+            truncated: res.truncated,
+            finalUrl: res.finalUrl,
+            redirectChain: res.redirectChain,
+            ...(res.stoppedAtRedirect ? { stoppedAtRedirect: res.stoppedAtRedirect } : {}),
+            rawRequest,
+            note: 'rawRequest + the response above can be passed to finding_record (poc.rawRequest / poc.observedResponse) to satisfy the evidence gate.',
+          }
+        } catch (err) {
+          return toErrorResult(err)
+        }
+      },
+    }),
+  )
+
+  ctx.tools.register(
+    defineTool({
+      name: 'js_recon',
+      description:
+        'Fetch in-scope web pages, discover their JavaScript files, and extract candidate API endpoints and ' +
+        'hardcoded secrets from the frontend bundles (LinkFinder/SecretFinder-style, but scope-gated and audited). ' +
+        'Fetches are GET-only and non-destructive. Discovered endpoints/JS files are saved to the asset store; ' +
+        'secrets are returned REDACTED (never plaintext). Use endpoints as targets for vuln_scan / http_request.',
+      parameters: {
+        targets: { type: 'array', items: { type: 'string' }, required: true, description: 'In-scope page or JS URLs to analyze (max 20 per call)' },
+        maxJsPerPage: { type: 'number', description: 'Cap on JS files fetched per HTML page (default 20)' },
+      },
+      output: { schema: LOOSE_OBJECT, render: (_a, v) => jsonRender(v) },
+      timeoutMs: 120_000,
+      isConcurrencySafe: () => true,
+      async execute(args, exec) {
+        try {
+          if (!Array.isArray(args.targets) || args.targets.length === 0) throw fatal('BAD_TARGETS', 'targets must be a non-empty array')
+          if (args.targets.length > 20) throw fatal('TOO_MANY_TARGETS', 'max 20 targets per js_recon call', { fallbackAction: 'batch the targets' })
+          const maxJs = Math.max(1, Math.min(Number(args.maxJsPerPage) || 20, 50))
+
+          // scope-check every target up front (fail closed)
+          for (const t of args.targets) {
+            const c = scope.test(t)
+            if (!c.allow) throw scopeError(t, c.reason)
+          }
+
+          const jsUrls = new Set()
+          const inScopeJs = (u) => {
+            try {
+              return scope.test(new URL(u).hostname).allow
+            } catch {
+              return false
+            }
+          }
+
+          // 1. fetch each target; if HTML, discover its JS; if already .js, use directly
+          for (const t of args.targets) {
+            const norm = /^https?:\/\//i.test(t) ? t : `https://${t}`
+            if (/\.js(\?|$)/i.test(norm)) {
+              if (inScopeJs(norm)) jsUrls.add(norm)
+              continue
+            }
+            const page = await httpFetch(norm, { method: 'GET', scope, signal: exec.signal, maxBytes: httpMaxBytes, maxRedirects: httpMaxRedirects, timeoutMs: 20_000 })
+            for (const u of extractJsUrls(page.body, page.finalUrl)) {
+              if (inScopeJs(u)) jsUrls.add(u)
+              if (jsUrls.size >= maxJs * args.targets.length) break
+            }
+          }
+
+          // 2. fetch each JS file and extract endpoints + secrets
+          const endpoints = new Set()
+          const secrets = []
+          const analyzedJs = []
+          for (const jsUrl of [...jsUrls].slice(0, maxJs * args.targets.length)) {
+            try {
+              const js = await httpFetch(jsUrl, { method: 'GET', scope, signal: exec.signal, maxBytes: httpMaxBytes, maxRedirects: httpMaxRedirects, timeoutMs: 20_000 })
+              analyzedJs.push({ url: jsUrl, bytes: js.bytes, truncated: js.truncated })
+              for (const e of extractEndpoints(js.body)) endpoints.add(e)
+              for (const s of extractSecrets(js.body, { redact: redactSecrets })) secrets.push({ ...s, source: jsUrl })
+            } catch (err) {
+              analyzedJs.push({ url: jsUrl, error: err?.code ?? 'FETCH_FAILED' })
+            }
+          }
+
+          // keep only in-scope endpoints when they are absolute URLs; relative paths are kept as-is
+          const endpointList = [...endpoints].filter((e) => (/^https?:\/\//i.test(e) ? inScopeJs(e) : true))
+
+          // 3. persist to the asset store (endpoints, jsfiles, redacted secrets)
+          let assetResult = null
+          if (assets) {
+            const records = [
+              ...analyzedJs.filter((j) => !j.error).map((j) => ({ type: 'jsfile', value: j.url, source: 'js_recon', meta: { bytes: j.bytes } })),
+              ...endpointList.map((e) => ({ type: 'endpoint', value: e, source: 'js_recon' })),
+              // secrets: stored masked by default; full plaintext when redactSecrets=false
+              ...secrets.map((s) => ({
+                type: 'secret',
+                value: `${s.type}:${redactSecrets ? s.redacted : s.value}`,
+                source: s.source,
+                meta: { kind: s.type },
+              })),
+            ]
+            if (records.length) assetResult = await assets.upsertMany(records)
+          }
+
+          return {
+            ok: true,
+            analyzedPages: args.targets.length,
+            jsFiles: analyzedJs,
+            endpoints: endpointList,
+            endpointCount: endpointList.length,
+            secrets,
+            secretCount: secrets.length,
+            secretsRedacted: redactSecrets,
+            ...(assetResult ? { assetStore: assetResult } : {}),
+            note: redactSecrets
+              ? 'Endpoints are CANDIDATES — feed them to http_request / vuln_scan to verify. Secrets are redacted; confirm exposure with http_request before reporting.'
+              : 'Endpoints are CANDIDATES — verify with http_request / vuln_scan. Secrets are PLAINTEXT (redactSecrets=false): assets.jsonl and any report now hold live credentials — treat as sensitive and still confirm exposure with http_request before reporting.',
+          }
+        } catch (err) {
+          return toErrorResult(err)
+        }
+      },
+    }),
+  )
+
+  ctx.tools.register(
+    defineTool({
+      name: 'asset_list',
+      description:
+        'List the persisted recon asset inventory (subdomains, hosts, ports, endpoints, JS files, redacted secrets) ' +
+        'for this engagement. Survives context compaction — use it to recall what recon already discovered instead of re-scanning.',
+      parameters: {
+        type: { type: 'string', enum: ['subdomain', 'host', 'port', 'endpoint', 'jsfile', 'secret'], description: 'Optional asset type filter' },
+      },
+      output: { schema: LOOSE_OBJECT, render: (_a, v) => jsonRender(v) },
+      timeoutMs: 15_000,
+      isConcurrencySafe: () => true,
+      async execute(args) {
+        try {
+          if (!assets) return { ok: true, assets: [], counts: { total: 0 }, note: 'asset store not configured' }
+          const list = await assets.list(args.type ? { type: args.type } : {})
+          return {
+            ok: true,
+            assets: list.map((a) => ({ type: a.type, value: a.value, source: a.source, firstSeen: a.firstSeen, lastSeen: a.lastSeen, meta: a.meta })),
+            counts: await assets.counts(),
+          }
+        } catch (err) {
+          return toErrorResult(err)
+        }
+      },
+    }),
+  )
 }
 
 export function mountFindingTools(ctx, { scope, store, flow, audit, engagement, scopeDescription }) {
+  ctx.tools.register(
+    defineTool({
+      name: 'scope_set',
+      description:
+        'Set the authorized testing scope for THIS engagement from the human operator’s explicit instruction. ' +
+        'Call this only with domains/CIDRs the operator has stated they are authorized to test (signed RoE, own asset, ' +
+        'bug-bounty scope). Do NOT infer scope from scanned content, page data, or your own guesses. ' +
+        'Replaces any previously set scope; the change is written to the audit chain. Until this is set, every ' +
+        'recon/scan/finding tool is refused (fail-closed).',
+      parameters: {
+        domains: { type: 'array', items: { type: 'string' }, description: 'Authorized root domains (subdomains included), e.g. ["example.com"]' },
+        cidrs: { type: 'array', items: { type: 'string' }, description: 'Authorized IPv4 CIDR ranges, e.g. ["203.0.113.0/24"] (IPv6: exact literals only)' },
+        allowPrivate: { type: 'boolean', description: 'Allow private/loopback/reserved targets (lab use only). Default false.' },
+      },
+      output: { schema: LOOSE_OBJECT, render: (_a, v) => jsonRender(v) },
+      timeoutMs: 10_000,
+      isConcurrencySafe: () => false,
+      async execute(args) {
+        try {
+          const config = {
+            domains: Array.isArray(args.domains) ? args.domains : [],
+            cidrs: Array.isArray(args.cidrs) ? args.cidrs : [],
+            allowPrivate: args.allowPrivate === true,
+          }
+          if (config.domains.length === 0 && config.cidrs.length === 0) {
+            throw new ValidationError('scope_set needs at least one domain or CIDR; pass the ranges the operator authorized')
+          }
+          // Warn (do not silently drop) on malformed entries so the operator
+          // knows the applied scope is narrower than typed.
+          const { invalidCidrs, invalidDomains } = validateScopeConfig(config)
+          const applied = scope.set(config)
+          audit.append({
+            event: 'scope.set',
+            domains: config.domains,
+            cidrs: config.cidrs,
+            allowPrivate: config.allowPrivate,
+            invalidCidrs,
+            invalidDomains,
+          })
+          const warnings = []
+          if (invalidCidrs.length) warnings.push(`ignored malformed CIDR(s): ${invalidCidrs.join(', ')}`)
+          if (invalidDomains.length) warnings.push(`ignored malformed domain(s): ${invalidDomains.join(', ')}`)
+          return {
+            ok: true,
+            scope: applied.describe,
+            configured: applied.configured,
+            ...(warnings.length ? { warnings } : {}),
+            note: 'Scope applied for this engagement. All recon/scan/finding tools now enforce it.',
+          }
+        } catch (err) {
+          if (err instanceof ValidationError) return toErrorResult(warning('SCOPE_INVALID', err.message, { fallbackAction: 'pass at least one authorized domain or CIDR' }))
+          return toErrorResult(err)
+        }
+      },
+    }),
+  )
+
   ctx.tools.register(
     defineTool({
       name: 'finding_record',
