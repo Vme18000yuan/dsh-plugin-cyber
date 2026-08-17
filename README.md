@@ -5,7 +5,6 @@ CodeWork 稳定靠谱AI中转站，deepseek,glm,qwen,kimi,minimax等国产模型
 
 ![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786971386722-2af43add-4e25-494d-9ec9-d0bea5f9a979.png)
 
-![](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896528772-9784a056-094c-40ed-a919-7aa8e0378699.png)
 ![img](https://cdn.nlark.com/yuque/0/2026/png/25421437/1786896679003-9197b0e2-e856-4f53-8b9a-14b49215c015.png)
 
 English | [简体中文](README.zh.md)
