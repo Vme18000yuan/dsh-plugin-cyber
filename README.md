@@ -10,7 +10,7 @@ English | [简体中文](README.zh.md)
 
 A DeepSeek Harness (dsh) bundle for **authorized SRC / bug-bounty style security testing**. It mounts two things into a profile:
 
-1. **817 cybersecurity skills** from the upstream [Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) community library (not affiliated with Anthropic), as an isolated package-local skill provider.
+1. **817 cybersecurity skills** as an isolated package-local skill provider.
 2. **An engagement pipeline** (`recon → detect → triage → report`): scope-gated recon/scanning tools, an evidence-gated findings store, an SRC-format report renderer, a phase state machine with prompt guidance, and a hash-chained operation audit log.
 
 > **Authorization is a technical control here, not a disclaimer.** Every network-touching tool refuses to run until the operator configures the engagement scope (`scope.domains` / `scope.cidrs`) in the profile patch. Empty scope = everything denied. Use this bundle only against assets you are authorized to test, within the rules of the program you are working with.
